@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* The colours of the KarunAI page on sanmarkkamlife.org: warm cream, dark ink, flame and gold. */
+:root {
+  --page: 255 251 238;
+  --card: 255 255 255;
+  --ink: 38 30 22;
+  --muted: 112 96 76;
+  --line: 234 224 200;
+  --gold: 176 124 28;
+  --gold-soft: 252 240 205;
+  --flame: 196 70 30;
+  --reading-size: 1.0625rem;
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-page text-ink font-ui antialiased;
+    overscroll-behavior: none;
+  }
+  a {
+    @apply text-flame;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-card;
+  }
+  .reading {
+    font-size: var(--reading-size);
+    line-height: 1.65;
+  }
+  .reading i {
+    font-style: italic;
+  }
+  .label {
+    @apply text-[0.7rem] font-bold uppercase tracking-[0.14em] text-muted;
+  }
+}
