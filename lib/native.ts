@@ -16,6 +16,19 @@ export async function nativeStartup() {
   } catch {}
 }
 
+/** Ask once for a store rating, after the 5th good answer, in the phone app only. The OS decides whether to show it. */
+export async function maybeAskRating() {
+  if (!IS_NATIVE) return;
+  try {
+    const n = Number(localStorage.getItem("karunai_app_answers") || "0") + 1;
+    localStorage.setItem("karunai_app_answers", String(n));
+    if (n !== 5 || localStorage.getItem("karunai_app_rated")) return;
+    localStorage.setItem("karunai_app_rated", "1");
+    const { InAppReview } = await import("@capacitor-community/in-app-review");
+    setTimeout(() => InAppReview.requestReview().catch(() => {}), 2500);
+  } catch {}
+}
+
 /** Which app sends a report: shown to the team on Settings → KarunAI. */
 export function appLabel(): string {
   if (!IS_NATIVE) return "karunai-web";

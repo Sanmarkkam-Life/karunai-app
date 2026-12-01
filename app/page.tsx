@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { PRIVACY_URL, SUPPORT_URL, ask, dailyLimit, giveConsent, hasConsent, loadChat, renderAnswer, report, saveChat, usedToday, type Msg, type ReportReason } from "@/lib/karunai";
-import { appLabel, nativeStartup } from "@/lib/native";
+import { appLabel, maybeAskRating, nativeStartup } from "@/lib/native";
 import { T, detectLang, saveLang, type Lang } from "@/lib/i18n";
 
 export default function KarunAI() {
@@ -57,6 +57,7 @@ export default function KarunAI() {
     // a failed answer is shown but not kept in the conversation sent next time
     setMsgs(done);
     saveChat(r.ok ? done : next);
+    if (r.ok) maybeAskRating();
     setUsed(usedToday());
     setBusy(false);
   };
