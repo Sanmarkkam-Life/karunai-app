@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
-import { ask, dailyLimit, loadChat, renderAnswer, saveChat, usedToday, type Msg } from "@/lib/karunai";
+import { PRIVACY_URL, SUPPORT_URL, ask, dailyLimit, giveConsent, hasConsent, loadChat, renderAnswer, report, saveChat, usedToday, type Msg, type ReportReason } from "@/lib/karunai";
+import { appLabel, nativeStartup } from "@/lib/native";
 import { T, detectLang, saveLang, type Lang } from "@/lib/i18n";
 
 export default function KarunAI() {
@@ -12,6 +13,14 @@ export default function KarunAI() {
   const [busy, setBusy] = useState(false);
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(10);
+  const [consent, setConsent] = useState(true); // read from storage after mount
+  const [declined, setDeclined] = useState(false);
+  const [about, setAbout] = useState(false);
+  const [reporting, setReporting] = useState<number | null>(null);
+  const [reason, setReason] = useState<ReportReason>("harmful");
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const t = T[lang];
 
@@ -20,6 +29,8 @@ export default function KarunAI() {
     setMsgs(loadChat());
     setUsed(usedToday());
     setLimit(dailyLimit());
+    setConsent(hasConsent());
+    nativeStartup();
   }, []);
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -33,6 +44,10 @@ export default function KarunAI() {
   const send = async (text: string) => {
     const q = text.trim();
     if (!q || busy || left === 0) return;
+    if (!consent) {
+      setDeclined(false);
+      return;
+    }
     const next: Msg[] = [...msgs, { role: "user", content: q }];
     setMsgs(next);
     setInput("");
@@ -44,6 +59,27 @@ export default function KarunAI() {
     saveChat(r.ok ? done : next);
     setUsed(usedToday());
     setBusy(false);
+  };
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 4500);
+  };
+
+  const sendReport = async () => {
+    if (reporting === null) return;
+    const answer = msgs[reporting]?.content ?? "";
+    const question = msgs[reporting - 1]?.role === "user" ? msgs[reporting - 1].content : "";
+    setSending(true);
+    const r = await report({ reason, note: note.trim(), question, answer, app: appLabel() });
+    setSending(false);
+    if (r.ok) {
+      setReporting(null);
+      setNote("");
+      flash(t.reportThanks);
+    } else {
+      flash(t.reportFail);
+    }
   };
 
   const switchLang = () => {
@@ -65,6 +101,9 @@ export default function KarunAI() {
             </h1>
             <p className="truncate font-read text-xs italic text-flame">{t.sub}</p>
           </div>
+          <button onClick={() => setAbout(true)} className="rounded-full border border-line px-2.5 py-1 text-xs font-bold text-muted">
+            {t.about}
+          </button>
           <button onClick={switchLang} className="rounded-full border border-line px-2.5 py-1 text-xs font-bold text-muted" aria-label="Language / Lingua">
             {lang === "en" ? "IT" : "EN"}
           </button>
@@ -120,6 +159,17 @@ export default function KarunAI() {
                   <Icon name="flame" className="h-3.5 w-3.5" filled /> KarunAI
                 </div>
                 <div className="reading space-y-3 font-read [&_li]:ml-5 [&_li]:list-disc" dangerouslySetInnerHTML={{ __html: renderAnswer(m.content) }} />
+                <button
+                  onClick={() => {
+                    setReporting(i);
+                    setReason("harmful");
+                    setNote("");
+                  }}
+                  className="mt-1 text-xs text-muted hover:underline"
+                  aria-label={t.reportTitle}
+                >
+                  ⚑ {t.reportBtn}
+                </button>
                 {m.sources && m.sources.length > 0 && (
                   <details className="mt-2 text-xs text-muted">
                     <summary className="cursor-pointer">
@@ -174,9 +224,104 @@ export default function KarunAI() {
           </button>
         </form>
         <p className="mx-auto max-w-3xl px-4 pb-2 pt-1.5 text-center text-[0.68rem] leading-snug text-muted">
-          {t.left(left, limit)} · {t.note} · {t.by}
+          {t.left(left, limit)} · {t.aiLine} ·{" "}
+          <a href={PRIVACY_URL} target="_blank" rel="noopener" className="underline">
+            {t.privacy}
+          </a>{" "}
+          · {t.by}
         </p>
       </footer>
+
+      {/* first-use notice: AI disclosure and consent (App Store 5.1.2) */}
+      {!consent && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+          <div className="card max-h-[90dvh] w-full max-w-md overflow-y-auto bg-card p-5" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+            <h2 id="consent-title" className="font-read text-lg font-bold">
+              {t.consentTitle}
+            </h2>
+            <p className="mt-3 font-read text-sm">{t.consent1}</p>
+            <p className="mt-2 font-read text-sm">{t.consent2}</p>
+            <p className="mt-2 font-read text-sm font-bold">{t.consent3}</p>
+            <a href={PRIVACY_URL} target="_blank" rel="noopener" className="mt-3 inline-block text-sm text-flame underline">
+              {t.privacy}
+            </a>
+            {declined && <p className="mt-3 text-sm italic text-muted">{t.notNowText}</p>}
+            <div className="mt-4 flex gap-2">
+              <button
+                onClick={() => {
+                  giveConsent();
+                  setConsent(true);
+                }}
+                className="flex-1 rounded-full bg-flame px-4 py-2.5 font-bold text-white"
+              >
+                {t.agree}
+              </button>
+              <button onClick={() => setDeclined(true)} className="rounded-full border border-line px-4 py-2.5 font-bold text-muted">
+                {t.notNow}
+              </button>
+            </div>
+            <button onClick={switchLang} className="mt-3 text-xs text-muted underline">
+              {lang === "en" ? "Italiano" : "English"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* about and contact (App Store 1.2) */}
+      {about && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" onClick={() => setAbout(false)}>
+          <div className="card w-full max-w-md bg-card p-5" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-read text-lg font-bold">KarunAI</h2>
+            <p className="mt-2 font-read text-sm">{t.aboutText}</p>
+            <p className="mt-2 font-read text-sm">{t.consent1}</p>
+            <div className="mt-3 flex flex-col gap-1 text-sm">
+              <a href={SUPPORT_URL} target="_blank" rel="noopener" className="text-flame underline">
+                {t.support}
+              </a>
+              <a href={PRIVACY_URL} target="_blank" rel="noopener" className="text-flame underline">
+                {t.privacy}
+              </a>
+            </div>
+            <button onClick={() => setAbout(false)} className="mt-4 w-full rounded-full border border-line px-4 py-2 font-bold text-muted">
+              {t.close}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* report an answer (App Store 1.2 and 4.7.1) */}
+      {reporting !== null && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="report-title">
+          <div className="card w-full max-w-md bg-card p-5">
+            <h2 id="report-title" className="font-read text-lg font-bold">
+              {t.reportTitle}
+            </h2>
+            <div className="mt-3 space-y-1.5">
+              {(Object.keys(t.reasons) as ReportReason[]).map((k) => (
+                <label key={k} className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="reason" checked={reason === k} onChange={() => setReason(k)} />
+                  {t.reasons[k]}
+                </label>
+              ))}
+            </div>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} placeholder={t.notePh} className="mt-3 w-full rounded-xl border border-line bg-page px-3 py-2 text-sm text-ink outline-none focus:border-flame" />
+            <div className="mt-3 flex gap-2">
+              <button onClick={sendReport} disabled={sending} className="flex-1 rounded-full bg-flame px-4 py-2.5 font-bold text-white disabled:opacity-50">
+                {t.sendReport}
+              </button>
+              <button onClick={() => setReporting(null)} className="rounded-full border border-line px-4 py-2.5 font-bold text-muted">
+                {t.cancel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="fixed inset-x-4 bottom-24 z-50 mx-auto max-w-md rounded-xl bg-[#1a1a1a] px-4 py-3 text-center text-sm text-white shadow-lg" role="status">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

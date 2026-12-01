@@ -1,0 +1,91 @@
+# Codemagic builds the KarunAI phone apps (no Mac needed): iPhone → TestFlight, Android → Google Play internal testing.
+# Same Codemagic account as Pocket Sanmarkkam (codemagic.io, Sanmarkkam-Life GitHub). Add this repository as a new app there.
+# Builds start only by hand (no "triggering" section), to keep the free minutes for real releases.
+# Submitting for App Review or Play production is a separate, manual step: the user decides.
+#
+# One-time setup in Codemagic (done by the user; keys are never stored in this repository):
+#   iOS:     Team settings → Team integrations → Developer Portal: the App Store Connect API key
+#            named "Sanmarkkam Life App Store Connect" (already set up for Pocket). Create the app record
+#            in App Store Connect first, bundle id org.sanmarkkamlife.karunai.
+#   Android: Team settings → Code signing identities → Android keystores: upload (or let Codemagic make)
+#            the upload keystore under the reference name "karunai_keystore". KEEP A COPY OF IT SAFE:
+#            without it no update can ever be published.
+#            Environment variables → group "google_play": variable GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+#            (secure) = the JSON of a Google Cloud service account invited in Play Console with release rights.
+#            Google Play needs the very first .aab uploaded by hand in Play Console (Internal testing);
+#            after that this workflow uploads every build.
+
+workflows:
+  ios-testflight:
+    name: iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    integrations:
+      app_store_connect: Sanmarkkam Life App Store Connect
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: org.sanmarkkamlife.karunai
+      node: 22
+      xcode: latest
+      vars:
+        NATIVE_BUILD: "1"
+    scripts:
+      - name: Install
+        script: npm ci
+      - name: Build the static app (out/)
+        script: npm run build
+      - name: Copy into the iOS project
+        script: npx cap sync ios
+      - name: Signing profiles
+        script: xcode-project use-profiles
+      - name: Build number (Codemagic's build counter)
+        script: |
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/g" ios/App/App.xcodeproj/project.pbxproj
+          grep -m1 CURRENT_PROJECT_VERSION ios/App/App.xcodeproj/project.pbxproj
+      - name: Build the signed app (.ipa)
+        script: |
+          xcode-project build-ipa \
+            --project "ios/App/App.xcodeproj" \
+            --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
+
+  android-play-internal:
+    name: Android → Google Play (internal testing)
+    instance_type: linux_x2
+    max_build_duration: 45
+    environment:
+      android_signing:
+        - karunai_keystore
+      groups:
+        - google_play
+      node: 22
+      java: 21
+      vars:
+        NATIVE_BUILD: "1"
+    scripts:
+      - name: Install
+        script: npm ci
+      - name: Build the static app (out/)
+        script: npm run build
+      - name: Copy into the Android project
+        script: npx cap sync android
+      - name: Build the signed app bundle (.aab)
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease
+    artifacts:
+      - android/app/build/outputs/bundle/release/*.aab
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: true

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KarunAI</string>
+    <string name="title_activity_main">KarunAI</string>
+    <string name="package_name">org.sanmarkkamlife.karunai</string>
+    <string name="custom_url_scheme">org.sanmarkkamlife.karunai</string>
+</resources>
