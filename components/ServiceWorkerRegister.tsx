@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { IS_NATIVE } from "@/lib/native";
+import { IS_NATIVE } from "@/shared/karunai/native";
 
 /** Registers the service worker in production builds only (a worker caching `next dev` files gets in the way). */
 export default function ServiceWorkerRegister() {

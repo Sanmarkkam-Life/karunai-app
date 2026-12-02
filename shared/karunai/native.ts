@@ -30,8 +30,8 @@ export async function maybeAskRating() {
 }
 
 /** Which app sends a report: shown to the team on Settings → KarunAI. */
-export function appLabel(): string {
-  if (!IS_NATIVE) return "karunai-web";
+export function appLabel(app = "karunai"): string {
+  if (!IS_NATIVE) return app + "-web";
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-  return /android/i.test(ua) ? "karunai-android" : "karunai-ios";
+  return /android/i.test(ua) ? app + "-android" : app + "-ios";
 }
